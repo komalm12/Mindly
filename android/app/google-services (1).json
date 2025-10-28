@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "168361002834",
+    "project_id": "mindly-app-fa857",
+    "storage_bucket": "mindly-app-fa857.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:168361002834:android:ec227db2f5d3b2d9859c8b",
+        "android_client_info": {
+          "package_name": "com.example.mindly_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyClkXaYKoP9IE8migBto-Qlqpnfdedk6xo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:168361002834:android:cdb890b9d0cb065e859c8b",
+        "android_client_info": {
+          "package_name": "com.example.my_space"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyClkXaYKoP9IE8migBto-Qlqpnfdedk6xo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
