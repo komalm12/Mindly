@@ -1,10 +1,7 @@
 // Mental Wellness - Flutter Starter
-// Single-file starter app for a mental health wellness & tracker app
-// Features: Dashboard, Mood Tracker, Journal, Habits, Settings
-// Uses shared_preferences for simple persistence.
-// Mental Wellness - Flutter Starter
-// Updated: Firebase Auth + Firestore Mood Persistence
+// Fully updated with Firestore real-time sync, breathing exercise, audio, dashboard, mood tracker, journal, habits
 
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,7 +12,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:audioplayers/audioplayers.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'breathing_exercise_page.dart';
 
 void main() async {
@@ -26,6 +23,7 @@ void main() async {
   runApp(const MyApp());
 }
 
+// ----------------------------- MyApp -----------------------------
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
@@ -74,7 +72,7 @@ class HomePage extends StatelessWidget {
   }
 }
 
-// ----------------------------- Home Shell with Bottom Navigation -----------------------------
+// ----------------------------- Home Shell -----------------------------
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
   @override
@@ -84,13 +82,12 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
   final List<Widget> _pages = [
-    DashboardPage(),
-    MoodTrackerPage(),
-    JournalPage(),
-    HabitsPage(),
-    
-    AudioTherapyPage(),
-
+    const DashboardPage(),
+    const MoodTrackerPage(),
+    const JournalPage(),
+    const HabitsPage(),
+    const AudioTherapyPage(),
+    const BreathingExercisePage(),
   ];
 
   void _onTap(int idx) => setState(() => _selectedIndex = idx);
@@ -159,7 +156,22 @@ class Habit {
   final String title;
   int streak;
   bool todayDone;
-  Habit({required this.id, required this.title, this.streak = 0, this.todayDone = false});
+
+  Habit({
+    required this.id,
+    required this.title,
+    this.streak = 0,
+    this.todayDone = false,
+  });
+
+  factory Habit.fromJson(Map<String, dynamic> json) {
+    return Habit(
+      id: json['id'] ?? '',
+      title: json['title'] ?? '',
+      streak: json['streak'] ?? 0,
+      todayDone: json['todayDone'] ?? false,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -167,13 +179,6 @@ class Habit {
         'streak': streak,
         'todayDone': todayDone,
       };
-
-  factory Habit.fromJson(Map<String, dynamic> j) => Habit(
-        id: j['id'],
-        title: j['title'],
-        streak: j['streak'] ?? 0,
-        todayDone: j['todayDone'] ?? false,
-      );
 }
 
 // ----------------------------- Storage Helper -----------------------------
@@ -184,8 +189,7 @@ class Storage {
 
   static Future<void> saveMoods(List<MoodEntry> moods) async {
     final prefs = await SharedPreferences.getInstance();
-    final s = jsonEncode(moods.map((m) => m.toJson()).toList());
-    await prefs.setString(moodsKey, s);
+    await prefs.setString(moodsKey, jsonEncode(moods.map((e) => e.toJson()).toList()));
   }
 
   static Future<List<MoodEntry>> loadMoods() async {
@@ -198,10 +202,7 @@ class Storage {
 
   static Future<void> saveJournal(List<JournalEntry> items) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      journalKey,
-      jsonEncode(items.map((e) => e.toJson()).toList()),
-    );
+    await prefs.setString(journalKey, jsonEncode(items.map((e) => e.toJson()).toList()));
   }
 
   static Future<List<JournalEntry>> loadJournal() async {
@@ -214,80 +215,113 @@ class Storage {
 
   static Future<void> saveHabits(List<Habit> items) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      habitsKey,
-      jsonEncode(items.map((e) => e.toJson()).toList()),
-    );
+    await prefs.setString(habitsKey, jsonEncode(items.map((e) => e.toJson()).toList()));
   }
 
   static Future<List<Habit>> loadHabits() async {
     final prefs = await SharedPreferences.getInstance();
     final s = prefs.getString(habitsKey);
-    if (s == null) return _defaultHabits();
+    if (s == null) return [];
     final arr = jsonDecode(s) as List;
     return arr.map((e) => Habit.fromJson(e)).toList();
   }
-
-  static List<Habit> _defaultHabits() => [
-        Habit(id: 'h1', title: 'Drink water'),
-        Habit(id: 'h2', title: 'Meditate 5 min'),
-        Habit(id: 'h3', title: 'Sleep 7+ hours'),
-      ];
 }
 
 // ----------------------------- Dashboard -----------------------------
-// for Storage, MoodEntry, JournalEntry, Habit
-
 class DashboardPage extends StatefulWidget {
+  const DashboardPage({super.key});
+
   @override
-  _DashboardPageState createState() => _DashboardPageState();
+  State<DashboardPage> createState() => DashboardPageState();
 }
 
-class _DashboardPageState extends State<DashboardPage> {
-  List<MoodEntry> _moods = [];
+class DashboardPageState extends State<DashboardPage> {
   List<JournalEntry> _journal = [];
   List<Habit> _habits = [];
+
+  // Firestore real-time moods
+  Stream<List<MoodEntry>> moodStream() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return const Stream.empty();
+
+    return FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .collection('mood_history')
+        .orderBy('timestamp', descending: true)
+        .snapshots()
+        .map((snapshot) => snapshot.docs.map((doc) {
+              final data = doc.data();
+              return MoodEntry(
+                time: (data['timestamp'] as Timestamp).toDate(),
+                value: data['mood_value'] ?? 2,
+                note: data['mood_note'] ?? '',
+              );
+            }).toList());
+  }
 
   @override
   void initState() {
     super.initState();
-    _loadAll();
+    _loadJournal();
+    _loadHabits();
   }
 
-  Future<void> _loadAll() async {
-    final moods = await Storage.loadMoods();
-    final journal = await Storage.loadJournal();
-    final habits = await Storage.loadHabits();
-    setState(() {
-      _moods = moods;
-      _journal = journal;
-      _habits = habits;
-    });
-  }
-
-  String _friendlyMood(int v) {
-    switch (v) {
-      case 0:
-        return 'Very low';
-      case 1:
-        return 'Low';
-      case 2:
-        return 'Okay';
-      case 3:
-        return 'Good';
-      case 4:
-        return 'Great';
-      default:
-        return '-';
+  Future<void> _loadJournal() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        final snapshot = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .collection('journal')
+            .orderBy('time', descending: true)
+            .get();
+        final entries = snapshot.docs.map((d) => JournalEntry.fromJson(d.data())).toList();
+        setState(() => _journal = entries);
+      }
+    } catch (e) {
+      debugPrint("Error loading journal: $e");
     }
   }
 
-  // ----------------- Mood Line Chart -----------------
-  Widget _buildMoodChart() {
-    if (_moods.isEmpty) return Text('No mood data yet');
-    final spots = _moods.asMap().entries.map((e) {
-      return FlSpot(e.key.toDouble(), e.value.value.toDouble());
-    }).toList();
+  Future<void> _loadHabits() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        final snapshot = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .collection('habits')
+            .get();
+        final entries = snapshot.docs.map((d) => Habit.fromJson(d.data())).toList();
+        setState(() => _habits = entries);
+      }
+    } catch (e) {
+      debugPrint("Error loading habits: $e");
+    }
+  }
+
+  String _friendlyMood(int value) {
+    switch (value) {
+      case 0:
+        return "Very Sad";
+      case 1:
+        return "Sad";
+      case 2:
+        return "Neutral";
+      case 3:
+        return "Happy";
+      case 4:
+        return "Very Happy";
+      default:
+        return "Neutral";
+    }
+  }
+
+  Widget _buildMoodChart(List<MoodEntry> moods) {
+    if (moods.isEmpty) return const Text('No mood data yet');
+    final spots = moods.asMap().entries.map((e) => FlSpot(e.key.toDouble(), e.value.value.toDouble())).toList();
 
     return SizedBox(
       height: 200,
@@ -317,199 +351,80 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  // ----------------- Habit Bar Chart -----------------
   Widget _buildHabitChart() {
-    if (_habits.isEmpty) return Text('No habit data yet');
-    final barGroups = _habits.asMap().entries.map((e) {
-      return BarChartGroupData(
-        x: e.key,
-        barRods: [
-          BarChartRodData(
-            toY: e.value.streak.toDouble(),
-            color: Colors.green,
-            width: 16,
-          ),
-        ],
-      );
-    }).toList();
-
-    return SizedBox(
-      height: 200,
-      child: BarChart(
-        BarChartData(
-          alignment: BarChartAlignment.spaceAround,
-          titlesData: FlTitlesData(
-            leftTitles: AxisTitles(
-              sideTitles: SideTitles(showTitles: true),
-            ),
-            bottomTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                getTitlesWidget: (value, meta) {
-                  final idx = value.toInt();
-                  if (idx < 0 || idx >= _habits.length) return Container();
-                  return Text(
-                    _habits[idx].title,
-                    style: TextStyle(fontSize: 10),
-                  );
-                },
-              ),
-            ),
-          ),
-          barGroups: barGroups,
-        ),
-      ),
+    if (_habits.isEmpty) return const Text('No habits yet');
+    return Column(
+      children: _habits.map((h) => ListTile(
+        title: Text(h.title),
+        trailing: Text('Streak: ${h.streak}'),
+      )).toList(),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final latest = _moods.isNotEmpty ? _moods.last : null;
+    return StreamBuilder<List<MoodEntry>>(
+      stream: moodStream(),
+      builder: (context, snapshot) {
+        final moods = snapshot.data ?? [];
+        final latest = moods.isNotEmpty ? moods.first : null;
 
-    return SafeArea(
-      child: Scaffold(
-        appBar: AppBar(title: Text('Mindly')),
-        body: RefreshIndicator(
-          onRefresh: _loadAll,
-          child: ListView(
-            padding: EdgeInsets.all(16),
-            children: [
-              // ---------------- Today Card ----------------
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Today',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      SizedBox(height: 8),
-                      if (latest != null) ...[
-                        Text('Mood: ${_friendlyMood(latest.value)}'),
-                        SizedBox(height: 4),
-                        Text('Note: ${latest.note.isEmpty ? '—' : latest.note}'),
-                        SizedBox(height: 8),
-                        Text('Recorded at: ${latest.time}'),
-                      ] else
-                        Text('No mood recorded yet. Use the Mood tab to add one.'),
-                    ],
-                  ),
-                ),
-              ),
-              SizedBox(height: 12),
-
-              // -------------- Quick Actions ---------------
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Quick Actions',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
+        return SafeArea(
+          child: Scaffold(
+            appBar: AppBar(title: const Text('Mindly Dashboard')),
+            body: RefreshIndicator(
+              onRefresh: () async {
+                _loadJournal();
+                _loadHabits();
+              },
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          ElevatedButton.icon(
-                            onPressed: () => _navTo(context, 1),
-                            icon: Icon(Icons.mood),
-                            label: Text('Record Mood'),
-                          ),
-                          ElevatedButton.icon(
-                            onPressed: () => _navTo(context, 2),
-                            icon: Icon(Icons.book),
-                            label: Text('Write Journal'),
-                          ),
-                          ElevatedButton.icon(
-                            onPressed: () => _navTo(context, 3),
-                            icon: Icon(Icons.check),
-                            label: Text('Mark Habit'),
-                        
-                          ),
-                          ElevatedButton.icon(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(builder: (context) => const AudioTherapyPage()),
-                                );
-                                },
-                                icon: const Icon(Icons.music_note),
-                                label: const Text('Audio Therapy'),
-                                ),
-                          ElevatedButton.icon(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(builder: (context) => const BreathingExercisePage()),
-                                );
-                                },
-                                icon: const Icon(Icons.air),
-                                label: const Text('Breathing'),
-                                ),
-      
-                         
-
-
+                          const Text('Today', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 8),
+                          if (latest != null) ...[
+                            Text('Mood: ${_friendlyMood(latest.value)}'),
+                            const SizedBox(height: 4),
+                            Text('Note: ${latest.note.isEmpty ? '—' : latest.note}'),
+                            const SizedBox(height: 8),
+                            Text('Recorded at: ${latest.time}'),
+                          ] else
+                            const Text('No mood recorded yet. Use the Mood tab to add one.'),
                         ],
                       ),
-                    ],
-                  ),
-                ),
-              ),
-              SizedBox(height: 16),
-
-              // ----------------- Mood Chart ----------------
-              Text('Mood Trend', style: Theme.of(context).textTheme.titleMedium),
-              SizedBox(height: 8),
-              _buildMoodChart(),
-              SizedBox(height: 24),
-
-              // ----------------- Habit Chart ----------------
-              Text('Habit Streaks', style: Theme.of(context).textTheme.titleMedium),
-              SizedBox(height: 8),
-              _buildHabitChart(),
-              SizedBox(height: 24),
-
-              // ----------------- Recent Journal --------------
-              Text('Recent Journal', style: Theme.of(context).textTheme.titleMedium),
-              SizedBox(height: 8),
-              ..._journal.take(3).map(
-                    (j) => ListTile(
-                      title: Text(
-                        j.text,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text('${j.time}'),
                     ),
                   ),
-              SizedBox(height: 12),
-
-              // ----------------- Habits List ----------------
-              Text('Habits', style: Theme.of(context).textTheme.titleMedium),
-              SizedBox(height: 8),
-              ..._habits.map(
-                (h) => ListTile(
-                  title: Text(h.title),
-                  trailing: Text('Streak: ${h.streak}'),
-                ),
+                  const SizedBox(height: 16),
+                  const Text('Mood Trend', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  _buildMoodChart(moods),
+                  const SizedBox(height: 24),
+                  const Text('Habit Streaks', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  _buildHabitChart(),
+                  const SizedBox(height: 24),
+                  const Text('Recent Journal', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  ..._journal.take(3).map((j) => ListTile(
+                    title: Text(j.text, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text('${j.time}'),
+                  )),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
-
-  void _navTo(BuildContext ctx, int index) {
-    Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => DemoOpenIndex(index)));
-  }
 }
+
 
 
 // ----------------------------- Mood Tracker -----------------------------
