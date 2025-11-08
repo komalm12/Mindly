@@ -45,3 +45,14 @@ app.*.map.json
 /android/app/release
 mindly_backend/firebase_key.json
 android/app/build/
+
+build/
+.dart_tool/
+.gradle/
+android/app/build/
+android/build/
+ios/Pods/
+linux/
+macos/
+windows/
+
