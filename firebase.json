@@ -1,1 +1,82 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"mindly-app-fa857","appId":"1:168361002834:android:ec227db2f5d3b2d9859c8b","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"mindly-app-fa857","configurations":{"android":"1:168361002834:android:ec227db2f5d3b2d9859c8b","ios":"1:168361002834:ios:b24073ca0aed28d3859c8b","macos":"1:168361002834:ios:b24073ca0aed28d3859c8b","web":"1:168361002834:web:f4e5dc39bb67384a859c8b","windows":"1:168361002834:web:e1eabb8f32ea1da6859c8b"}}}}}}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "mindly-app-fa857",
+          "appId": "1:168361002834:android:ec227db2f5d3b2d9859c8b",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "mindly-app-fa857",
+          "configurations": {
+            "android": "1:168361002834:android:ec227db2f5d3b2d9859c8b",
+            "ios": "1:168361002834:ios:b24073ca0aed28d3859c8b",
+            "macos": "1:168361002834:ios:b24073ca0aed28d3859c8b",
+            "web": "1:168361002834:web:f4e5dc39bb67384a859c8b",
+            "windows": "1:168361002834:web:e1eabb8f32ea1da6859c8b"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "runtime": "nodejs18",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.local"
+      ]
+    }
+  ],
+  "hosting": {
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "emulators": {
+    "auth": {
+      "port": 9099
+    },
+    "functions": {
+      "port": 5001
+    },
+    "firestore": {
+      "port": 8080
+    },
+    "hosting": {
+      "port": 5000
+    },
+    "ui": {
+      "enabled": true
+    },
+    "singleProjectMode": true
+  },
+  "scheduledAnalysis": {
+    "schedule": "every 24 hours",
+    "timeZone": "Asia/Kolkata"
+  }
+}
